@@ -1,99 +1,160 @@
-import React from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
-import { Grid, List, Bookmark, Settings } from 'lucide-react';
-import { users as mockUsers, posts as mockPosts, currentUser as mockCurrentUser } from '@/data/mock';
-import PostGrid from '@/components/shared/PostGrid';
+import React from "react";
+import { useUserStore } from "@/stores/UserStore";
 
-const ProfilePage = () => {
-  const { username } = useParams<{ username: string }>();
-  const isCurrentUserProfile = username === mockCurrentUser.username;
-  const user = mockUsers.find(u => u.username === username);
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
 
-  if (!user) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[calc(100vh-100px)] p-4">
-        <h1 className="text-2xl font-bold mb-2">User Not Found</h1>
-        <p className="text-muted-foreground">The user @{username} does not exist.</p>
-        <Link to="/feed" className="mt-4 text-blue-500 hover:underline">Back to Home</Link>
-      </div>
-    );
-  }
+import {
+  Grid3X3,
+  Clapperboard,
+  UserSquare,
+  PlusSquare,
+  Menu,
+  Camera,
+} from "lucide-react";
 
-  const userPosts = mockPosts.filter(post => post.userId === user.id);
+const ProfilePage: React.FC = () => {
+  const { username, avatar_url } = useUserStore();
+
+  const displayName = username || "Hieu Tran";
+  const handle = username
+    ? `@${username.toLowerCase().replace(/\s+/g, "")}`
+    : "@hieuminh3335";
+
+  const postsCount = 0;
+  const followersCount = 0;
+  const followingCount = 69;
 
   return (
-    <div className="container mx-auto px-0 md:px-4 py-4 md:py-8 max-w-3xl">
-      {/* Profile Header */}
-      <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8 mb-10 px-4 sm:px-0">
-        <Avatar className="h-28 w-28 sm:h-40 sm:w-40">
-          <AvatarImage src={user.avatar} alt={`${user.username}'s profile picture`} />
-          <AvatarFallback className="text-4xl">{user.username[0].toUpperCase()}</AvatarFallback>
-        </Avatar>
-        <div className="flex-1 text-center sm:text-left">
-          <div className="flex flex-col sm:flex-row items-center sm:justify-start gap-2 sm:gap-4 mb-4">
-            <h1 className="text-2xl font-semibold">{user.username}</h1>
-            {isCurrentUserProfile ? (
-              <div className="flex gap-2">
-                <Button variant="secondary" className="px-4">Edit Profile</Button>
-                <Button variant="ghost" size="icon" aria-label="Settings">
-                  <Settings className="h-5 w-5" />
-                </Button>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <Button className="px-4">Follow</Button>
-                <Button variant="secondary" className="px-4">Message</Button>
-              </div>
-            )}
-          </div>
-          <div className="flex justify-center sm:justify-start gap-6 mb-4">
-            <p className="text-base">
-              <span className="font-semibold">{user.postsCount}</span> posts
-            </p>
-            <p className="text-base">
-              <span className="font-semibold">{user.followers.toLocaleString()}</span> followers
-            </p>
-            <p className="text-base">
-              <span className="font-semibold">{user.following}</span> following
-            </p>
-          </div>
-          <div className="text-sm">
-            <p className="font-semibold">{user.fullName}</p>
-            <p>{user.bio}</p>
+    <div className="min-h-screen bg-white text-black">
+ 
+      <header className="sticky top-0 z-10 bg-white px-4 h-12 flex items-center justify-between">
+        <h1 className="font-semibold text-base">{handle}</h1>
+        <div className="flex items-center gap-4">
+          <PlusSquare className="w-6 h-6" />
+          <Menu className="w-6 h-6" />
+        </div>
+      </header>
+
+      {/* ================= PROFILE INFO ================= */}
+      <section className="px-4 py-4">
+        <div className="flex items-center">
+          {/* Avatar */}
+          <Avatar className="w-20 h-20 border border-gray-300">
+            <AvatarImage src={avatar_url || "/placeholder-avatar.jpg"} />
+            <AvatarFallback className="bg-gray-100 text-xl">
+              {displayName.charAt(0).toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
+
+          {/* Stats */}
+          <div className="flex flex-1 justify-around text-center ml-6">
+            <div>
+              <div className="font-semibold">{postsCount}</div>
+              <div className="text-sm text-gray-600">bài viết</div>
+            </div>
+            <div>
+              <div className="font-semibold">{followersCount}</div>
+              <div className="text-sm text-gray-600">người theo dõi</div>
+            </div>
+            <div>
+              <div className="font-semibold">{followingCount}</div>
+              <div className="text-sm text-gray-600">đang theo dõi</div>
+            </div>
           </div>
         </div>
-      </div>
 
-      <Separator className="mb-6" />
-
-      {/* Post Navigation */}
-      <div className="flex justify-center gap-10 mb-6">
-        <Button variant="ghost" className="flex items-center gap-2 text-muted-foreground data-[state=active]:text-foreground data-[state=active]:border-t-2 data-[state=active]:border-foreground rounded-none -mt-px pt-px" data-state="active">
-          <Grid className="h-4 w-4" />
-          <span className="hidden sm:inline">POSTS</span>
-        </Button>
-        <Button variant="ghost" className="flex items-center gap-2 text-muted-foreground data-[state=active]:text-foreground data-[state=active]:border-t-2 data-[state=active]:border-foreground rounded-none -mt-px pt-px">
-          <Bookmark className="h-4 w-4" />
-          <span className="hidden sm:inline">SAVED</span>
-        </Button>
-        <Button variant="ghost" className="flex items-center gap-2 text-muted-foreground data-[state=active]:text-foreground data-[state=active]:border-t-2 data-[state=active]:border-foreground rounded-none -mt-px pt-px">
-          <List className="h-4 w-4" />
-          <span className="hidden sm:inline">TAGGED</span>
-        </Button>
-      </div>
-
-      {/* User Posts Grid */}
-      {userPosts.length > 0 ? (
-        <PostGrid posts={userPosts} />
-      ) : (
-        <div className="text-center text-muted-foreground py-10">
-          <p className="text-lg font-semibold">No Posts Yet</p>
-          <p>When {user.username} shares photos, they'll appear here.</p>
+        {/* Bio */}
+        <div className="mt-4">
+          <p className="font-semibold text-sm">{displayName}</p>
+          <p className="text-sm text-gray-800">No bio yet.</p>
         </div>
-      )}
+
+        {/* Action buttons */}
+        <div className="flex gap-2 mt-4">
+          <Button
+            variant="outline"
+            className="flex-1 h-8 text-sm font-medium"
+          >
+            Chỉnh sửa trang cá nhân
+          </Button>
+          <Button
+            variant="outline"
+            className="flex-1 h-8 text-sm font-medium"
+          >
+            Chia sẻ trang cá nhân
+          </Button>
+        </div>
+      </section>
+
+      {/* ================= TABS ================= */}
+      <Tabs defaultValue="posts" className="w-full">
+        <TabsList className="grid grid-cols-3 border-t border-gray-200 bg-white">
+          <TabsTrigger
+            value="posts"
+            className="rounded-none data-[state=active]:border-b-2 border-black"
+          >
+            <Grid3X3 className="w-6 h-6" />
+          </TabsTrigger>
+
+          <TabsTrigger
+            value="reels"
+            className="rounded-none data-[state=active]:border-b-2 border-black"
+          >
+            <Clapperboard className="w-6 h-6" />
+          </TabsTrigger>
+
+          <TabsTrigger
+            value="tagged"
+            className="rounded-none data-[state=active]:border-b-2 border-black"
+          >
+            <UserSquare className="w-6 h-6" />
+          </TabsTrigger>
+        </TabsList>
+
+        {/* ================= POSTS ================= */}
+        <TabsContent value="posts">
+          <div className="grid grid-cols-3 gap-[1px] bg-gray-200">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <div
+                key={i}
+                className="aspect-square bg-gray-100"
+              />
+            ))}
+          </div>
+        </TabsContent>
+
+        {/* ================= REELS ================= */}
+        <TabsContent value="reels">
+          <div className="flex flex-col items-center justify-center py-16 text-gray-500">
+            <Clapperboard className="w-12 h-12 mb-4" />
+            <p className="font-semibold">Chưa có Reels</p>
+          </div>
+        </TabsContent>
+
+        {/* ================= TAGGED ================= */}
+        <TabsContent value="tagged">
+          <div className="flex flex-col items-center py-16 text-center px-8">
+            <div className="w-20 h-20 rounded-full border flex items-center justify-center mb-4">
+              <Camera className="w-10 h-10 text-gray-400" />
+            </div>
+            <p className="font-semibold text-lg">Ảnh có mặt bạn</p>
+            <p className="text-sm text-gray-600 mt-2">
+              Khi mọi người gắn thẻ bạn trong ảnh, ảnh sẽ xuất hiện tại đây.
+            </p>
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 };

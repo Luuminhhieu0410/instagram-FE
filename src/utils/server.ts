@@ -1,4 +1,4 @@
 export const server = {
-  baseUrl: "http://localhost:8080",
-  baseUrlResource: "http://localhost:8080",
+  baseUrl: "http://192.168.51.168:8080",
+  baseUrlResource: "http://192.168.51.168:8080",
 };

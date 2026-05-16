@@ -7,7 +7,7 @@ import { customClass } from '@/styles/style';
 const StoryCarousel = () => {
 
   return (
-   <div className={`${customClass['combo-flex']} border-b border-border pb-4 mt-8 mb-4`}>
+   <div className={`${customClass['combo-flex']}  border-border pb-4 mt-8 mb-4`}>
   <div className="w-[75%]">
     <ScrollArea className="w-full whitespace-nowrap">
       <div className="flex space-x-4 p-2">

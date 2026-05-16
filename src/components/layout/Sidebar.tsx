@@ -311,7 +311,7 @@ const Sidebar = ({ isLocationChat }: SideBarProps) => {
     {
       icon: iconNavItems.Profile,
       label: "Trang cá nhân",
-      path: `/profile/${username}`,
+      path: `/profile`,
     },
   ];
 

@@ -19,7 +19,7 @@ interface PopupSearchUserProps {
   setOpen?: (open: boolean) => void;
 }
 
-const PopupSearchUser = ({ setOpen }: PopupSearchUserProps = {}) => {
+const PopupSearchUser = ({ setOpen }: PopupSearchUserProps) => {
   const [search, setSearch] = useState("");
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -30,6 +30,9 @@ const PopupSearchUser = ({ setOpen }: PopupSearchUserProps = {}) => {
   const { access_token, user_id } = useUserStore();
   const navigate = useNavigate();
 
+  // =====================
+  // Search users
+  // =====================
   useEffect(() => {
     if (!debouncedSearch.trim()) {
       setUsers([]);
@@ -40,15 +43,18 @@ const PopupSearchUser = ({ setOpen }: PopupSearchUserProps = {}) => {
       try {
         setLoading(true);
         setToken(access_token);
+
         const data = await get(
           `/api/users/?page=1&limit=10&search=${encodeURIComponent(
             debouncedSearch
           )}`
         );
+
         setUsers(data.data?.users || []);
       } catch (err: any) {
         toast.error(
-          err?.response?.data?.error?.message || "Lỗi tìm kiếm người dùng"
+          err?.response?.data?.error?.message ||
+            "Lỗi tìm kiếm người dùng"
         );
       } finally {
         setLoading(false);
@@ -56,8 +62,29 @@ const PopupSearchUser = ({ setOpen }: PopupSearchUserProps = {}) => {
     };
 
     fetchUsers();
-  }, [debouncedSearch, access_token, get, setToken]);
+  }, [debouncedSearch]);
 
+  // =====================
+  // Find existing DM
+  // =====================
+  const findExistingDM = async (otherUserId: string) => {
+    setToken(access_token);
+
+    const data = await get("/api/conversations");
+    const conversations = data.data?.conversations || [];
+
+    return conversations.find(
+      (conv: any) =>
+        !conv.is_group &&
+        conv.participants?.length === 2 &&
+        conv.participants.some((p: any) => p.user_id === user_id) &&
+        conv.participants.some((p: any) => p.user_id === otherUserId)
+    );
+  };
+
+  // =====================
+  // Handle select user
+  // =====================
   const handleSelectUser = async (user: any) => {
     if (!user_id) {
       toast.error("Không xác định được người dùng hiện tại");
@@ -67,62 +94,46 @@ const PopupSearchUser = ({ setOpen }: PopupSearchUserProps = {}) => {
     setCreating(user.user_id);
 
     try {
-      setToken(access_token);
-      const participant_ids = [user_id, user.user_id];
+      // 1️⃣ check existing DM
+      const existing = await findExistingDM(user.user_id);
 
-      const res = await post("/api/conversations", {
-        is_group: false,
-        participant_ids,
-      });
-
-      const conversationId = res.data?.conversation?.conversation_id;
-      if (conversationId) {
+      if (existing?.conversation_id) {
         setOpen?.(false);
-        navigate(`/messages/${conversationId}`, { replace: true });
+        navigate(`/messages/${existing.conversation_id}`, {
+          replace: true,
+        });
         return;
       }
 
-      throw new Error("Không nhận được conversation_id");
-    } catch (error: any) {
-      if (error?.response?.status === 409) {
-        toast.info("Đang mở cuộc trò chuyện...");
-        await redirectToExistingDM(user.user_id);
+      // 2️⃣ create new DM
+      setToken(access_token);
+
+      const res = await post("/api/conversations", {
+        is_group: false,
+        participant_ids: [user_id, user.user_id],
+      });
+
+      const conversationId =
+        res.data?.conversation?.conversation_id;
+
+      if (!conversationId) {
+        throw new Error("Missing conversation_id");
+      }
+
+      setOpen?.(false);
+      navigate(`/messages/${conversationId}`, { replace: true });
+    } catch (err: any) {
+      // race condition fallback
+      if (err?.response?.status === 409) {
+        toast.info("Cuộc trò chuyện đã tồn tại");
       } else {
         toast.error(
-          error?.response?.data?.error?.message || "Lỗi khi tạo cuộc trò chuyện"
+          err?.response?.data?.error?.message ||
+            "Không thể mở cuộc trò chuyện"
         );
       }
     } finally {
       setCreating(null);
-    }
-  };
-
-  const redirectToExistingDM = async (otherUserId: string) => {
-    try {
-      setToken(access_token);
-      const data = await get("/api/conversations");
-      const conversations = data.data?.conversations || [];
-
-      const existing = conversations.find((conv: any) => {
-        return (
-          !conv.is_group &&
-          Array.isArray(conv.participants) &&
-          conv.participants.length === 2 &&
-          conv.participants.some((p: any) => p.user_id === user_id) &&
-          conv.participants.some((p: any) => p.user_id === otherUserId)
-        );
-      });
-
-      if (existing?.conversation_id) {
-        console.log("abc");
-        setOpen?.(false);
-        navigate(`/messages/${existing.conversation_id}`, { replace: true });
-        return;
-      }
-
-      toast.error("Không tìm thấy cuộc trò chuyện.");
-    } catch (err) {
-      toast.error("Lỗi khi tìm cuộc trò chuyện cũ.");
     }
   };
 
@@ -165,27 +176,23 @@ const PopupSearchUser = ({ setOpen }: PopupSearchUserProps = {}) => {
         <ul className="space-y-2">
           {users.map((user) => {
             const isCreating = creating === user.user_id;
+
             return (
               <li
                 key={user.user_id}
-                className={`
-                  flex items-center gap-3 p-3 rounded-lg border 
-                  hover:bg-accent hover:border-accent-foreground 
-                  transition-all cursor-pointer
-                  ${isCreating ? "opacity-70" : ""}
-                `}
-                onClick={() => !isCreating && handleSelectUser(user)}
+                className={`flex items-center gap-3 p-3 rounded-lg border 
+                  hover:bg-accent transition cursor-pointer
+                  ${isCreating ? "opacity-70 pointer-events-none" : ""}`}
+                onClick={() => handleSelectUser(user)}
               >
                 <img
                   src={user.avatar_url || "/default-avatar.png"}
-                  alt={user.full_name}
                   className="h-10 w-10 rounded-full object-cover border"
-                  onError={(e) => {
-                    e.currentTarget.src = "/default-avatar.png";
-                  }}
                 />
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium truncate">{user.full_name}</p>
+                  <p className="font-medium truncate">
+                    {user.full_name}
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     @{user.username}
                   </p>

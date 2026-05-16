@@ -31,6 +31,7 @@ import { ImageZoom } from "@/components/ui/shadcn-io/image-zoom";
 import { VideoZoom } from "@/components/video/VideoRoom";
 import { toast } from "sonner";
 import { ErrorAPI } from "@/types/api/Error.api";
+import { decryptResponse } from "@/utils/descypt";
 
 type MessageConversationProps = {
   conversation: ConversationDto;
@@ -53,6 +54,13 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
   const inputFile = useRef<HTMLInputElement>();
   const { user_id, avatar_url, username } = useUserStore(); // user đăng nhập
 
+  const [isRecording, setIsRecording] = useState(false);
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<NodeJS.Timeout | null>(null);
+
   const { get, setToken, post } = useAPI();
   const { socket } = useSocket();
   const token = localStorage.getItem("token");
@@ -62,11 +70,11 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
     try {
       setToken(token); // token từ localstoreage , set vào header
 
-      const dataGetMessageApi: GetMessageInConversation = await get(
+      const encryptData: any = await get(
         `/api/messages/conversation/${conversation.conversation_id}`
         // { signal: controller.signal }
       );
-
+      const dataGetMessageApi = await decryptResponse(encryptData);
       setMessages(dataGetMessageApi.data.messages);
 
       setIsLoadingMessage(false);
@@ -118,7 +126,7 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
 
   useEffect(() => {
     socket.on("user_typing", (user_Typing: UserTyping) => {
-      // console.log("Messageconversation.tsx >> User typing" , user_Typing );
+      console.log("Messageconversation.tsx >> User typing" , user_Typing );
       if (user_Typing) setUserTyping(user_Typing);
     });
     socket.on(
@@ -130,15 +138,15 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
     );
     socket.on("new_message", (data) => {
       // data phải điền type (chưa fix)
-      // console.log("MessageConversaion.tsx >> data event new message : ", data);
+      console.log("MessageConversaion.tsx >> data event new message : ", data);
       setMessages((oldMessages) => [
         ...oldMessages,
         {
           ...data.message,
           sender: {
-            user_id: user_id,
-            avatar_url: avatar_url,
-            username: username,
+            user_id: data.message.sender.user_id,
+            avatar_url: data.message.sender.avatar_url,
+            username: data.message.sender.username,
           },
           attachments: [],
           statuses: [],
@@ -151,7 +159,16 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
       socket.off("user_stopped_typing");
     };
   }, []);
-
+  useEffect(() => {
+    return () => {
+      if (recordingTimerRef.current) {
+        clearInterval(recordingTimerRef.current);
+      }
+      if (mediaRecorderRef.current?.state === "recording") {
+        mediaRecorderRef.current.stop();
+      }
+    };
+  }, []);
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files) : [];
     setSelectedFile((pre) => (files.length ? [...pre, ...files] : null));
@@ -173,17 +190,17 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
   };
   const handleSendHeart = async (e: FormEvent) => {
     e.preventDefault();
-
+    console.log('abc')
     socket.emit("send_message", {
       conversation_id: conversation.conversation_id,
-      content: "❤️",
+      content: "[heart]",
     });
   };
   const handleSendFileClick = async () => {
     // lấy id message trước
     const dataPostMessage: ResponePostMessage = await post("/api/messages/", {
       conversation_id: conversation.conversation_id,
-      content: "!@#",
+      content: "lll",
     });
     // console.log("request 1 >>> : ", dataPostMessage);
     const formData = new FormData();
@@ -191,6 +208,22 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
       formData.append("files", file);
     });
     setSelectedFile([]);
+
+    const res = await fetch(
+      `${server.baseUrl}/api/upload/message/${dataPostMessage.data.message.message_id}`,
+      {
+        method: "post",
+        body: formData,
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    if (!res.ok) {
+      const errorApi: ErrorAPI = await res.json();
+      toast.error("Error", { description: errorApi.error.message });
+    }
+    const data = await res.json();
     setMessages((preMes) => {
       return [
         ...preMes,
@@ -214,23 +247,144 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
         },
       ];
     });
-    const res = await fetch(
-      `${server.baseUrl}/api/upload/message/${dataPostMessage.data.message.message_id}`,
-      {
-        method: "post",
-        body: formData,
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
-    if (!res.ok) {
-      const errorApi: ErrorAPI = await res.json();
-      toast.error("Error", { description: errorApi.error.message });
-    }
-    const data = await res.json();
     if (data) getMessageConversation();
     // console.log("request 2 >>> : ", res);
+  };
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (event) => {
+        audioChunksRef.current.push(event.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const audioBlob = new Blob(audioChunksRef.current, {
+          type: "audio/webm",
+        });
+        setAudioBlob(audioBlob);
+        setIsRecording(false);
+        setRecordingTime(0);
+
+        // tự động gửi sau khi dừng ghi
+        if (audioBlob.size > 0) {
+          handleSendAudio(audioBlob);
+        }
+
+        // dừng tất cả track để tắt mic
+        stream.getTracks().forEach((track) => track.stop());
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+
+      // đếm thời gian ghi âm
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingTime((prev) => prev + 1);
+      }, 1000);
+    } catch (err) {
+      console.error("Lỗi truy cập microphone:", err);
+      toast.error("Không thể truy cập microphone");
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      if (recordingTimerRef.current) {
+        clearInterval(recordingTimerRef.current);
+      }
+    }
+  };
+
+  const cancelRecording = () => {
+    stopRecording();
+    setAudioBlob(null);
+    audioChunksRef.current = [];
+  };
+
+  // gửi audio (tương tự gửi file ảnh/video)
+  const handleSendAudio = async (blob: Blob) => {
+    if (!blob) return;
+
+    const file = new File([blob], `voice_message_${Date.now()}.webm`, {
+      type: "audio/webm",
+    });
+
+    // Tạo message tạm (content đặc biệt để ẩn text)
+    const tempMessageId = Date.now();
+    setMessages((prev) => [
+      ...prev,
+      {
+        message_id: tempMessageId,
+        conversation_id: conversation.conversation_id,
+        sender_id: user_id!,
+        content: "Đã gửi 1 đoạn giọng nói",
+        created_at: new Date().toISOString(),
+        is_read: false,
+        attachments: [
+          {
+            attachment_id: tempMessageId,
+            message_id: tempMessageId,
+            file_url: "", // tạm thời
+            file_type: "audio",
+            file_size: blob.size,
+            uploaded_at: new Date().toISOString(),
+          },
+        ],
+        statuses: [],
+        sender: { user_id: user_id!, avatar_url, username },
+      },
+    ]);
+
+    try {
+      // Bước 1: Tạo message trước
+      const dataPostMessage: ResponePostMessage = await post("/api/messages/", {
+        conversation_id: conversation.conversation_id,
+        content: "Đã gửi 1 đoạn giọng nói",
+      });
+
+      // Bước 2: Upload file audio
+      const formData = new FormData();
+      formData.append("files", file);
+
+      const res = await fetch(
+        `${server.baseUrl}/api/upload/message/${dataPostMessage.data.message.message_id}`,
+        {
+          method: "post",
+          body: formData,
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!res.ok) {
+        const errorApi: ErrorAPI = await res.json();
+        toast.error("Lỗi gửi âm thanh", {
+          description: errorApi.error.message,
+        });
+        // Xóa message tạm nếu lỗi
+        setMessages((prev) =>
+          prev.filter((m) => m.message_id !== tempMessageId)
+        );
+      } else {
+        // Cập nhật lại danh sách tin nhắn
+        getMessageConversation();
+      }
+    } catch (err) {
+      console.error("Lỗi gửi voice:", err);
+      toast.error("Gửi thất bại");
+      setMessages((prev) => prev.filter((m) => m.message_id !== tempMessageId));
+    }
+  };
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
   return (
     <div className="flex flex-col h-screen bg-white ">
@@ -313,7 +467,17 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
             <div className="px-4 py-4 space-y-3">
               {messages.map((msg) => (
                 <div>
-                  {msg.content != "!@#" && (
+                  {![
+                    "!@#",
+                    "lll",
+                    "Đã gửi 1 đoạn giọng nói",
+                    "Đã gửi 1 video",
+                    "Đã gửi 1 ảnh",
+                    "okok|Đã gửi 1 ảnh",
+                    "|Đã gửi 1 video",
+                    "okok|Đã gửi 1 video",
+                    "ok|Đã gửi 1 video",
+                  ].includes(msg.content) && (
                     <div
                       key={msg.message_id}
                       className={`flex ${
@@ -368,25 +532,33 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
                           {file.file_type == "audio" && (
                             <audio controls>
                               <source
-                                src={`${server.baseUrlResource}${file.file_url}`}
+                                src={`${
+                                  server.baseUrlResource + file.file_url
+                                }`}
                               />
                             </audio>
                           )}
                           {file.file_type == "image" && (
                             <>
-                              <ImageLazyLoader
-                                src={`${server.baseUrlResource}${file.file_url}`}
-                                alt=""
-                                className="max-w-96 min-h-52"
-                              />
+                              <ImageZoom>
+                                <img
+                                  src={`${
+                                    server.baseUrlResource + file.file_url
+                                  }`}
+                                  alt=""
+                                  className="max-w-96 min-h-52 max-h-96"
+                                />
+                              </ImageZoom>
                             </>
                           )}
                           {file.file_type == "video" && (
                             <>
-                              <video
-                                src={`${server.baseUrlResource}${file.file_url}`}
-                                controls
-                                className="max-w-96"
+                              <VideoZoom
+                                className="w-[380px] h-[200px]"
+                                controls={true}
+                                src={`${
+                                  server.baseUrlResource + file.file_url
+                                }`}
                               />
                             </>
                           )}
@@ -400,7 +572,8 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
         )}
         {userTyping.username && (
           <div className="absolute left-1 bottom-1 text-gray-600 italic text-[14px]">
-            {userTyping.username} đang soạn tin ...{" "}
+            {userTyping.username != username &&
+              `${userTyping.username} đang soạn tin ...`}
           </div>
         )}
       </div>
@@ -428,28 +601,44 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
             </Popover>
           )}
 
-          <Tooltip delayDuration={200}>
-            <TooltipTrigger asChild>
-              <button
-                className={`${
-                  messageInput != "" || selectedFiles?.length > 0
-                    ? "w-0"
-                    : "p-2"
-                } hover:bg-gray-100 rounded-full`}
-              >
-                <Mic
-                  className={`${
-                    messageInput != "" || selectedFiles?.length > 0
-                      ? "w-0 translate-x-[-35px]"
-                      : "w-6 translate-x-0"
-                  }  transition-all duration-300  h-6 text-gray-700`}
-                />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="bg-black">
-              <p className="bg-black text-white text-xs">Gửi clip âm thanh</p>
-            </TooltipContent>
-          </Tooltip>
+          {/* Nút ghi âm - bấm giữ */}
+          <div className="relative">
+            {isRecording && (
+              <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-red-500 text-white px-3 py-1 rounded-full text-xs whitespace-nowrap z-10 animate-pulse">
+                 Đang ghi • {formatTime(recordingTime)}
+                <button onClick={cancelRecording} className="ml-2 underline">
+                  Hủy
+                </button>
+              </div>
+            )}
+
+            <Tooltip delayDuration={200}>
+              <TooltipTrigger asChild>
+                <button
+                  className={`p-2 hover:bg-gray-100 rounded-full transition-all ${
+                    messageInput || selectedFiles?.length > 0
+                      ? "opacity-0 pointer-events-none"
+                      : ""
+                  }`}
+                  onMouseDown={startRecording}
+                  onMouseUp={stopRecording}
+                  onMouseLeave={stopRecording} // thả ra ngoài cũng dừng
+                  onTouchStart={startRecording} // hỗ trợ mobile
+                  onTouchEnd={stopRecording}
+                  disabled={isRecording}
+                >
+                  <Mic
+                    className={`w-6 h-6 text-gray-700 ${
+                      isRecording ? "text-red-500 animate-pulse" : ""
+                    }`}
+                  />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="bg-black">
+                <p className="text-white text-xs">Giữ để ghi âm • Thả để gửi</p>
+              </TooltipContent>
+            </Tooltip>
+          </div>
 
           {/* Input file hidden */}
           <input
@@ -535,7 +724,8 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
 
                       {/* Ảnh có zoom */}
                       {isImage && (
-                        <ImageZoom>
+                        <ImageZoom className="max-h-96">
+
                           <img
                             src={url}
                             alt=""
@@ -580,10 +770,10 @@ const MessageConversation = ({ conversation }: MessageConversationProps) => {
                 )}
               </form>
             )}
-            {selectedFiles && ( // button riêng xử lý gửi file
+            {selectedFiles.length != 0 && ( // button riêng xử lý gửi file
               <button
                 onClick={handleSendFileClick}
-                className="p-2 hover:bg-gray-100 rounded-full"
+                className={`p-2 hover:bg-gray-100 rounded-full`}
               >
                 <svg height="20px" viewBox="0 0 24 24" width="20px">
                   <path

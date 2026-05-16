@@ -35,7 +35,7 @@ const BottomMobileNav = () => {
         <Link to="/reels" aria-label="Reels">
           <Video className="h-6 w-6" />
         </Link>
-        <Link to={`/profile/${username}`} aria-label="Profile">
+        <Link to={`/profile`} aria-label="Profile">
           <Avatar className="h-6 w-6">
             <AvatarImage src={avatar_url} alt={`${username}'s profile picture`} />
             <AvatarFallback>{username.toUpperCase()}</AvatarFallback>

@@ -9,6 +9,7 @@ import {
   SquarePen,
   ChevronDown,
   Search,
+  LogOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { customClass } from "@/styles/style";
@@ -30,6 +31,14 @@ import {
 } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import PopupSearchUser from "@/components/search/PopupSearchUser";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { decryptResponse } from "@/utils/descypt";
 
 const Messages = () => {
   const { conversation_id } = useParams();
@@ -65,10 +74,12 @@ const Messages = () => {
   const getConversations = async () => {
     try {
       setToken(access_token);
-      const dataApiRespone: ApiConversationRespone = await get(
+      const dataApiRespone: any = await get(
         "/api/conversations"
       );
-      setConversations(dataApiRespone.data.conversations);
+      const descyptData : any = await decryptResponse(dataApiRespone)
+      console.log(">>>>" , descyptData);
+      setConversations(descyptData.data.conversations);
       setIsLoadingSidebarchat(false);
     } catch (error) {
       toast.error("Error", error.error.message);
@@ -138,13 +149,28 @@ const Messages = () => {
                 isMobile ? "justify-center" : "justify-between"
               } flex  min-h-[74px] pt-9 px-4 mb-4`}
             >
-              {!isMobile && (
-                // ở mobile thì ẩn tên , hiện button edit
-                <div className="flex items-center justify-between max-w-[200px]">
-                  <h6 className="font-bold">{username}</h6>
-                  <ChevronDown size={30} strokeWidth={2} />
-                </div>
-              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  {!isMobile && (
+                    // ở mobile thì ẩn tên , hiện button edit
+                    <div className="flex items-center justify-between max-w-[200px]">
+                      <h6 className="font-bold">{username}</h6>
+                      <ChevronDown size={30} strokeWidth={2} />
+                    </div>
+                  )}
+                </DropdownMenuTrigger>
+
+                <DropdownMenuContent align="start" className="w-48">
+                  {" "}
+                  <DropdownMenuItem
+                    className="text-red-500 focus:text-red-500 cursor-pointer"
+                   
+                  >
+                    <LogOut className="w-4 h-4 mr-2" />
+                   <Link to={"/logout"}> Đăng xuất</Link>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button variant="ghost" size="icon" aria-label="New message">
                 <svg
                   aria-label="Tin nhắn mới"
@@ -209,7 +235,7 @@ const Messages = () => {
             </Dialog>
 
             {/* section list conversation */}
-            {conversations.length === 0 ? (
+            {conversations?.length === 0 ? (
               <div className="flex flex-col items-center justify-center min-h-[calc(100vh-200px)] text-muted-foreground">
                 <MessageSquare className="h-24 w-24 mb-4" />
                 <p className="text-lg font-semibold">Chưa có tin nhắn nào</p>
@@ -217,7 +243,7 @@ const Messages = () => {
               </div>
             ) : (
               <div className={`space-y-1`}>
-                {conversations.map((conversation) => (
+                {conversations?.map((conversation) => (
                   <Link
                     to={`/messages/${conversation.conversation_id}`}
                     key={conversation.conversation_id}

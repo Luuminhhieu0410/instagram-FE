@@ -7,7 +7,7 @@ const NotificationsPage = () => {
       <Heart className="h-24 w-24 text-muted-foreground mb-4" />
       <h1 className="text-2xl font-bold mb-2">Activity</h1>
       <p className="text-muted-foreground text-center">
-        When someone likes or comments on one of your posts, you'll see it here.
+      Notifications Page
       </p>
     </div>
   );
